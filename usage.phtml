@@ -1,0 +1,46 @@
+<?php
+$usage = $this->enhanceUsage;
+?>
+<?php if ($usage === null) { ?>
+    <p><?php echo $this->user->lang('Resource usage is not available right now. Please try again later.'); ?></p>
+<?php } else { ?>
+    <?php if ($usage['notice'] !== null) { ?>
+        <div class="alert alert-warning"><?php echo htmlspecialchars($usage['notice'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></div>
+    <?php } ?>
+    <table class="table">
+        <thead>
+        <tr>
+            <th><?php echo $this->user->lang('Resource'); ?></th>
+            <th><?php echo $this->user->lang('Used'); ?></th>
+            <th><?php echo $this->user->lang('Limit'); ?></th>
+        </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($usage['rows'] as $row) { ?>
+            <?php $label = htmlspecialchars($row['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+            <tr>
+                <td><?php echo $label; ?></td>
+                <td>
+                    <?php echo htmlspecialchars($row['used'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>
+                    <?php if ($row['percent'] !== null) { ?>
+                        <?php
+                        $percent = (float) $row['percent'];
+                        $tone = '';
+                        if ($percent >= 100) {
+                            $tone = ' bg-danger';
+                        } elseif ($percent >= 90) {
+                            $tone = ' bg-warning';
+                        }
+                        ?>
+                        <div class="progress mt-1" style="height: 6px;">
+                            <div class="progress-bar<?php echo $tone; ?>" role="progressbar" style="width: <?php echo $percent; ?>%" aria-valuenow="<?php echo $percent; ?>" aria-valuemin="0" aria-valuemax="100" aria-label="<?php echo $label; ?>"></div>
+                        </div>
+                    <?php } ?>
+                </td>
+                <td><?php echo htmlspecialchars($row['limit'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
+            </tr>
+        <?php } ?>
+        </tbody>
+    </table>
+    <p class="text-muted small"><?php echo htmlspecialchars($usage['updated'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
+<?php } ?>
