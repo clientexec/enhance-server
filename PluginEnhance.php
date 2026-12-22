@@ -231,8 +231,26 @@ class PluginEnhance extends ServerPlugin
             "membersClient" => $membersClient,
             "orgsClient" => $orgsClient,
             "websitesClient" => $websitesClient,
-            'serversClient' => $serversClient
+            'serversClient' => $serversClient,
+            'httpClient' => new GuzzleHttp\Client($guzzleConfig)
         );
+    }
+
+    /**
+     * Sends a request built by the generated client and returns the decoded JSON.
+     *
+     * Used for responses that include PHP versions (plans, subscriptions, websites). The generated
+     * client rejects enum values it wasn't built with, so a PHP version added to Enhance later
+     * would make the whole response fail until the client is regenerated.
+     *
+     * @param array $api The clients from getApiClient().
+     * @param \Psr\Http\Message\RequestInterface $request A request from one of the generated *Request() methods.
+     */
+    private function fetch(array $api, \Psr\Http\Message\RequestInterface $request): array
+    {
+        $response = $api['httpClient']->send($request);
+
+        return json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
     }
 
     private function getOrCreateCustomer($api, $args)
@@ -320,7 +338,7 @@ class PluginEnhance extends ServerPlugin
         CE_Lib::log(4, 'Testing connection to Enhance server');
         $api = $this->getApiClient($args);
         try {
-            $response = $api['websitesClient']->getWebsites($args['server']['variables']['plugin_enhance_orgId']);
+            $this->fetch($api, $api['websitesClient']->getWebsitesRequest($args['server']['variables']['plugin_enhance_orgId']));
         } catch (Exception $e) {
             throw new CE_Exception($e->getMessage());
         }
@@ -347,15 +365,15 @@ class PluginEnhance extends ServerPlugin
         $api = $this->getApiClient($args);
 
         try {
-            $result = $api['subscriptionsClient']->getSubscription($orgId, $subId);
+            $result = $this->fetch($api, $api['subscriptionsClient']->getSubscriptionRequest($orgId, $subId));
 
-            $websites = $api['websitesClient']->getWebsites($orgId, null, null, null, null, null, null, null, intval($subId))->getItems();
+            $websites = $this->fetch($api, $api['websitesClient']->getWebsitesRequest($orgId, null, null, null, null, null, null, null, intval($subId)))['items'] ?? [];
             if (empty($websites)) {
                 $actions[] = 'Create';
                 return $actions;
             }
 
-            if (empty($result['suspended_by'])) {
+            if (empty($result['suspendedBy'])) {
                 $actions[] = 'Suspend';
             } else {
                 $actions[] = 'UnSuspend';
@@ -554,15 +572,15 @@ class PluginEnhance extends ServerPlugin
             $api = $this->getApiClient($args);
 
             try {
-                $subscription = $api['subscriptionsClient']->getSubscription($orgId, $subId);
+                $subscription = $this->fetch($api, $api['subscriptionsClient']->getSubscriptionRequest($orgId, $subId));
             } catch (Exception $e) {
                 CE_Lib::log(4, 'Enhance usage for package ' . $userPackage->getId() . ' failed: ' . $e->getMessage());
                 return null;
             }
 
             $resources = [];
-            foreach ($subscription->getResources() as $resource) {
-                $resources[(string) $resource->getName()] = ['usage' => $resource->getUsage(), 'total' => $resource->getTotal()];
+            foreach ($subscription['resources'] ?? [] as $resource) {
+                $resources[(string) $resource['name']] = ['usage' => $resource['usage'] ?? null, 'total' => $resource['total'] ?? null];
             }
             $cached = ['time' => time(), 'resources' => $resources];
             if ($session !== null) {
@@ -730,11 +748,11 @@ class PluginEnhance extends ServerPlugin
 
     private function getPlanId($api, $orgId, $planName)
     {
-        $plans = $api['orgsClient']->getPlans($orgId)->getItems();
+        $plans = $this->fetch($api, $api['orgsClient']->getPlansRequest($orgId))['items'] ?? [];
 
         foreach ($plans as $plan) {
-            if ($planName == $plan->getName()) {
-                return $plan->getId();
+            if ($planName == ($plan['name'] ?? null)) {
+                return $plan['id'];
             }
         }
 
